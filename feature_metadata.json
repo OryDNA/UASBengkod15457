@@ -1,0 +1,444 @@
+{
+  "model_name": "Random Forest Classifier (Skenario 3 - Tuned)",
+  "target_name": "ingin_pindah_kerja",
+  "all_columns": [
+    "kode_kota",
+    "indeks_pembangunan_kota",
+    "jenis_kelamin",
+    "pengalaman_relevan",
+    "status_kuliah",
+    "pendidikan",
+    "jurusan",
+    "lama_pengalaman_thn",
+    "ukuran_perusahaan",
+    "tipe_perusahaan",
+    "jeda_pindah_kerja_thn",
+    "jam_pelatihan",
+    "sumber_info",
+    "skor_tes_awal",
+    "jumlah_modul_selesai",
+    "skor_kepuasan_kerja",
+    "persentase_kenaikan_gaji",
+    "jarak_rumah_ke_kantor_km",
+    "kegiatan_ekstrakurikuler",
+    "akses_lamaran_linkedin",
+    "estimasi_gaji_bulanan_juta",
+    "sertifikasi_it",
+    "departemen_asal",
+    "bulan_daftar",
+    "tahun_daftar"
+  ],
+  "num_cols": [
+    "indeks_pembangunan_kota",
+    "lama_pengalaman_thn",
+    "jam_pelatihan",
+    "skor_tes_awal",
+    "jumlah_modul_selesai",
+    "skor_kepuasan_kerja",
+    "persentase_kenaikan_gaji",
+    "jarak_rumah_ke_kantor_km",
+    "estimasi_gaji_bulanan_juta",
+    "bulan_daftar",
+    "tahun_daftar"
+  ],
+  "ordinal_cols": [
+    "pendidikan",
+    "ukuran_perusahaan",
+    "jeda_pindah_kerja_thn",
+    "akses_lamaran_linkedin"
+  ],
+  "nominal_cols": [
+    "kode_kota",
+    "jenis_kelamin",
+    "pengalaman_relevan",
+    "status_kuliah",
+    "jurusan",
+    "tipe_perusahaan",
+    "sumber_info",
+    "kegiatan_ekstrakurikuler",
+    "sertifikasi_it",
+    "departemen_asal"
+  ],
+  "numeric_stats": {
+    "indeks_pembangunan_kota": {
+      "min": 0.448,
+      "max": 0.9490000000000001,
+      "median": 0.903,
+      "p99": 0.939,
+      "is_int": false
+    },
+    "lama_pengalaman_thn": {
+      "min": 0.0,
+      "max": 21.0,
+      "median": 9.0,
+      "p99": 21.0,
+      "is_int": false
+    },
+    "jam_pelatihan": {
+      "min": 1.0,
+      "max": 4200.0,
+      "median": 47.0,
+      "p99": 314.0,
+      "is_int": false
+    },
+    "skor_tes_awal": {
+      "min": 11.1,
+      "max": 100.0,
+      "median": 62.1,
+      "p99": 94.5,
+      "is_int": false
+    },
+    "jumlah_modul_selesai": {
+      "min": 0.0,
+      "max": 44.0,
+      "median": 6.0,
+      "p99": 38.0,
+      "is_int": true
+    },
+    "skor_kepuasan_kerja": {
+      "min": 30.0,
+      "max": 90.0,
+      "median": 69.3,
+      "p99": 89.6,
+      "is_int": false
+    },
+    "persentase_kenaikan_gaji": {
+      "min": 0.0,
+      "max": 20.0,
+      "median": 11.38,
+      "p99": 19.83,
+      "is_int": false
+    },
+    "jarak_rumah_ke_kantor_km": {
+      "min": 1.0,
+      "max": 60.0,
+      "median": 30.0,
+      "p99": 60.0,
+      "is_int": false
+    },
+    "estimasi_gaji_bulanan_juta": {
+      "min": 0.22,
+      "max": 43.85,
+      "median": 17.91,
+      "p99": 39.6909,
+      "is_int": false
+    },
+    "bulan_daftar": {
+      "min": 1.0,
+      "max": 12.0,
+      "median": 6.0,
+      "p99": 12.0,
+      "is_int": true
+    },
+    "tahun_daftar": {
+      "min": 2023.0,
+      "max": 2024.0,
+      "median": 2023.0,
+      "p99": 2024.0,
+      "is_int": true
+    }
+  },
+  "categorical_options": {
+    "pendidikan": [
+      "sd",
+      "sma",
+      "s1",
+      "s2",
+      "s3"
+    ],
+    "ukuran_perusahaan": [
+      "<10",
+      "10-49",
+      "50-99",
+      "100-500",
+      "500-999",
+      "1000-4999",
+      "5000-9999",
+      "10000+"
+    ],
+    "jeda_pindah_kerja_thn": [
+      "belum pernah",
+      "1",
+      "2",
+      "3",
+      "4",
+      ">4"
+    ],
+    "akses_lamaran_linkedin": [
+      "tidak pernah",
+      "kadang",
+      "sering"
+    ],
+    "kode_kota": [
+      "k1",
+      "k10",
+      "k100",
+      "k101",
+      "k102",
+      "k103",
+      "k104",
+      "k105",
+      "k106",
+      "k107",
+      "k109",
+      "k11",
+      "k111",
+      "k114",
+      "k115",
+      "k116",
+      "k117",
+      "k118",
+      "k12",
+      "k120",
+      "k121",
+      "k123",
+      "k126",
+      "k127",
+      "k128",
+      "k129",
+      "k13",
+      "k131",
+      "k133",
+      "k134",
+      "k136",
+      "k138",
+      "k139",
+      "k14",
+      "k140",
+      "k141",
+      "k142",
+      "k143",
+      "k144",
+      "k145",
+      "k146",
+      "k149",
+      "k150",
+      "k152",
+      "k155",
+      "k157",
+      "k158",
+      "k159",
+      "k16",
+      "k160",
+      "k162",
+      "k165",
+      "k166",
+      "k167",
+      "k171",
+      "k173",
+      "k175",
+      "k176",
+      "k179",
+      "k18",
+      "k180",
+      "k19",
+      "k2",
+      "k20",
+      "k21",
+      "k23",
+      "k24",
+      "k25",
+      "k26",
+      "k27",
+      "k28",
+      "k30",
+      "k31",
+      "k33",
+      "k36",
+      "k37",
+      "k39",
+      "k40",
+      "k41",
+      "k42",
+      "k43",
+      "k44",
+      "k45",
+      "k46",
+      "k48",
+      "k50",
+      "k53",
+      "k54",
+      "k55",
+      "k57",
+      "k59",
+      "k61",
+      "k62",
+      "k64",
+      "k65",
+      "k67",
+      "k69",
+      "k7",
+      "k70",
+      "k71",
+      "k72",
+      "k73",
+      "k74",
+      "k75",
+      "k76",
+      "k77",
+      "k78",
+      "k79",
+      "k8",
+      "k80",
+      "k81",
+      "k82",
+      "k83",
+      "k84",
+      "k89",
+      "k9",
+      "k90",
+      "k91",
+      "k93",
+      "k94",
+      "k97",
+      "k98",
+      "k99"
+    ],
+    "jenis_kelamin": [
+      "lainnya",
+      "laki-laki",
+      "perempuan"
+    ],
+    "pengalaman_relevan": [
+      "ada",
+      "tidak ada"
+    ],
+    "status_kuliah": [
+      "kuliah paruh waktu",
+      "kuliah penuh waktu",
+      "tidak kuliah"
+    ],
+    "jurusan": [
+      "bisnis",
+      "humaniora",
+      "lainnya",
+      "seni",
+      "stem",
+      "tanpa jurusan"
+    ],
+    "tipe_perusahaan": [
+      "lainnya",
+      "lsm",
+      "sektor publik",
+      "startup berpendanaan",
+      "startup tahap awal",
+      "swasta (pt)"
+    ],
+    "sumber_info": [
+      "iklan",
+      "instagram",
+      "linkedin",
+      "teman",
+      "website kampus"
+    ],
+    "kegiatan_ekstrakurikuler": [
+      "olahraga",
+      "relawan",
+      "seni",
+      "tidak ada"
+    ],
+    "sertifikasi_it": [
+      "analytics translator",
+      "applied statistics pr",
+      "automl practitioner",
+      "bi dashboard master",
+      "big data architect li",
+      "certified data wrangl",
+      "cloud etl associate",
+      "computer vision start",
+      "data ethics officer",
+      "data governance basic",
+      "data science bootcamp",
+      "deep learning practit",
+      "experiment design pro",
+      "feature store admin",
+      "graph analytics cert",
+      "ml ops foundations",
+      "nlp engineer basic",
+      "python automation cer",
+      "sql performance speci",
+      "streaming data engine",
+      "tidak ada",
+      "time series specialis"
+    ],
+    "departemen_asal": [
+      "fin",
+      "hr",
+      "it",
+      "mkt",
+      "ops"
+    ]
+  },
+  "categorical_defaults": {
+    "pendidikan": "s1",
+    "ukuran_perusahaan": "50-99",
+    "jeda_pindah_kerja_thn": "1",
+    "akses_lamaran_linkedin": "tidak pernah",
+    "kode_kota": "k103",
+    "jenis_kelamin": "laki-laki",
+    "pengalaman_relevan": "ada",
+    "status_kuliah": "tidak kuliah",
+    "jurusan": "stem",
+    "tipe_perusahaan": "swasta (pt)",
+    "sumber_info": "linkedin",
+    "kegiatan_ekstrakurikuler": "relawan",
+    "sertifikasi_it": "tidak ada",
+    "departemen_asal": "mkt"
+  },
+  "top_10_features": [
+    {
+      "fitur": "akses_lamaran_linkedin",
+      "importance": 0.163209
+    },
+    {
+      "fitur": "skor_kepuasan_kerja",
+      "importance": 0.154242
+    },
+    {
+      "fitur": "indeks_pembangunan_kota",
+      "importance": 0.09717
+    },
+    {
+      "fitur": "persentase_kenaikan_gaji",
+      "importance": 0.08402
+    },
+    {
+      "fitur": "kode_kota_k21",
+      "importance": 0.067456
+    },
+    {
+      "fitur": "estimasi_gaji_bulanan_juta",
+      "importance": 0.042411
+    },
+    {
+      "fitur": "ukuran_perusahaan",
+      "importance": 0.03222
+    },
+    {
+      "fitur": "skor_tes_awal",
+      "importance": 0.02872
+    },
+    {
+      "fitur": "lama_pengalaman_thn",
+      "importance": 0.028376
+    },
+    {
+      "fitur": "jarak_rumah_ke_kantor_km",
+      "importance": 0.027188
+    }
+  ],
+  "metrics": {
+    "accuracy": 0.8374,
+    "precision": 0.6596,
+    "recall": 0.7183,
+    "f1_score": 0.6877
+  },
+  "library_versions": {
+    "python": "3.13.18",
+    "scikit-learn": "1.6.1",
+    "pandas": "2.2.3",
+    "numpy": "2.4.6",
+    "joblib": "1.6.0",
+    "matplotlib": "3.10.0"
+  }
+}
