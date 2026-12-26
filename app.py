@@ -571,14 +571,81 @@ with tab_prediksi:
 # TAB 2: PENJELASAN FITUR & INSIGHT MODEL
 # ==============================================================================
 with tab_insight:
-    st.subheader("10 Faktor Paling Dominan (Feature Importance)")
-    top_features = metadata.get("top_10_features", [])
+   def get_aggregated_feature_importance(pipeline_obj, metadata_obj) -> pd.DataFrame:
+    """Menghitung total Gini importance per fitur asli langsung dari model aktif."""
+    from sklearn.preprocessing import OneHotEncoder
 
-    if top_features:
-        fi_df = pd.DataFrame(top_features)
+    if (
+        hasattr(pipeline_obj, "named_steps")
+        and "prep" in pipeline_obj.named_steps
+        and "model" in pipeline_obj.named_steps
+    ):
+        fitted_prep = pipeline_obj.named_steps["prep"]
+        fitted_model = pipeline_obj.named_steps["model"]
+        if hasattr(fitted_model, "feature_importances_"):
+            raw_imp = fitted_model.feature_importances_
+            rows = []
+            idx = 0
+            for name, trans, cols in fitted_prep.transformers_:
+                if name == "remainder" or len(cols) == 0:
+                    continue
+                if name in ("num", "ord"):
+                    for col in cols:
+                        rows.append({
+                            "fitur": col,
+                            "importance": float(raw_imp[idx]),
+                        })
+                        idx += 1
+                elif name == "nom":
+                    ohe = None
+                    if hasattr(trans, "named_steps"):
+                        for step in trans.named_steps.values():
+                            if isinstance(step, OneHotEncoder):
+                                ohe = step
+                                break
+                    elif isinstance(trans, OneHotEncoder):
+                        ohe = trans
+                    if ohe is None:
+                        idx = -1
+                        break
+                    for col, cats in zip(cols, ohe.categories_):
+                        n_cats = len(cats)
+                        rows.append({
+                            "fitur": col,
+                            "importance": float(raw_imp[idx : idx + n_cats].sum()),
+                        })
+                        idx += n_cats
+                else:
+                    idx = -1
+                    break
+
+            if idx == len(raw_imp) and rows:
+                return (
+                    pd.DataFrame(rows)
+                    .sort_values("importance", ascending=False)
+                    .reset_index(drop=True)
+                )
+
+    # Fallback ke metadata jika ekstraksi langsung dari pipeline tidak tersedia
+    fallback = metadata_obj.get("top_15_original_features") or metadata_obj.get("top_10_features", [])
+    if fallback:
+        return pd.DataFrame(fallback).sort_values("importance", ascending=False).reset_index(drop=True)
+    return pd.DataFrame(columns=["fitur", "importance"])
+
+
+with tab_insight:
+    st.subheader(f"{len(all_cols)} Faktor Paling Dominan (Feature Importance)")
+    st.caption(
+        "Nilai kontribusi di bawah ini diagregasi per kolom asli langsung dari model aktif "
+        "(jumlah seluruh nilai kontribusi = 100%)."
+    )
+
+    fi_df = get_aggregated_feature_importance(pipeline, metadata)
+
+    if not fi_df.empty:
         fi_plot = fi_df.sort_values(by="importance", ascending=True)
 
-        fig, ax = plt.subplots(figsize=(9.5, 5.2))
+        fig, ax = plt.subplots(figsize=(9.5, max(5.2, len(fi_plot) * 0.42)))
         colors = plt.cm.viridis(np.linspace(0.25, 0.9, len(fi_plot)))
         bars = ax.barh(
             fi_plot["fitur"], fi_plot["importance"], color=colors, edgecolor="#222222"
@@ -597,12 +664,12 @@ with tab_insight:
             )
 
         ax.set_title(
-            f"Top 10 Kontribusi Fitur — {metadata.get('model_name', 'Random Forest')}",
+            f"Kontribusi {len(fi_df)} Fitur Asli — {metadata.get('model_name', 'Random Forest')}",
             fontweight="bold",
             pad=12,
         )
-        ax.set_xlabel("Nilai Gini Feature Importance")
-        ax.set_ylabel("Fitur")
+        ax.set_xlabel("Total Gini Feature Importance")
+        ax.set_ylabel("Fitur Asli")
         ax.set_xlim(0, fi_plot["importance"].max() * 1.2)
         ax.grid(axis="x", linestyle="--", alpha=0.5)
         ax.spines["top"].set_visible(False)
@@ -614,19 +681,20 @@ with tab_insight:
         fi_display = fi_df.copy()
         fi_display["Kontribusi (%)"] = (fi_display["importance"] * 100).round(2)
         fi_display = fi_display.rename(
-            columns={"fitur": "Nama Fitur", "importance": "Gini Importance"}
+            columns={"fitur": "Nama Fitur Asli", "importance": "Gini Importance"}
         )
-        st.dataframe(fi_display, use_container_width=True, hide_index=True)
+        fi_display.insert(0, "Peringkat", range(1, len(fi_display) + 1))
 
-    top_orig_features = metadata.get("top_15_original_features", [])
-    if top_orig_features:
-        with st.expander(f"Daftar {len(top_orig_features)} Fitur Asli yang Digunakan Model"):
-            orig_df = pd.DataFrame(top_orig_features)
-            orig_df["Kontribusi (%)"] = (orig_df["importance"] * 100).round(2)
-            orig_df = orig_df.rename(
-                columns={"fitur": "Nama Kolom Asli", "importance": "Total Gini Importance"}
-            )
-            st.dataframe(orig_df, use_container_width=True, hide_index=True)
+        st.dataframe(
+            fi_display,
+            use_container_width=True,
+            hide_index=True,
+            height=min(35 * (len(fi_display) + 1) + 4, 620),
+            column_config={
+                "Gini Importance": st.column_config.NumberColumn(format="%.4f"),
+                "Kontribusi (%)": st.column_config.NumberColumn(format="%.2f%%"),
+            },
+        )
 
     st.divider()
     st.subheader("Panduan Membaca Hasil Prediksi untuk Tim Rekrutmen")
