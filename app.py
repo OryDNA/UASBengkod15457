@@ -60,6 +60,11 @@ BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR / "model_pindah_kerja.joblib"
 METADATA_PATH = BASE_DIR / "feature_metadata.json"
 
+BULAN_LABELS = [
+    "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+    "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+]
+
 
 # ==============================================================================
 # PEMUATAN MODEL & METADATA (CACHED)
@@ -91,7 +96,7 @@ def format_category_label(col: str, value: str) -> str:
         "s1", "s2", "s3", "sd", "sma", "stem",
         "lsm", "it", "hr", "fin", "mkt", "ops",
     }
-    if col == "kode_kota":
+    if col in ("kode_kota", "provinsi_asal"):
         return s.upper()
     if s in upper_tokens:
         return s.upper()
@@ -112,6 +117,10 @@ def format_category_label(col: str, value: str) -> str:
     return s.title()
 
 
+def clamp(val, min_val, max_val):
+    return min(max(val, min_val), max_val)
+
+
 # ==============================================================================
 # INISIALISASI & SIDEBAR
 # ==============================================================================
@@ -122,11 +131,13 @@ except Exception as exc:
     st.stop()
 
 all_cols = metadata["all_columns"]
+active_cols = set(all_cols)
 num_stats = metadata["numeric_stats"]
 cat_opts = metadata["categorical_options"]
 cat_defaults = metadata["categorical_defaults"]
 metrics_info = metadata.get("metrics", {})
 lib_versions = metadata.get("library_versions", {})
+dropped_cols = metadata.get("dropped_columns", [])
 
 with st.sidebar:
     st.markdown("## 📊 Info Model")
@@ -150,10 +161,288 @@ with st.sidebar:
         "2. Klik tombol **Prediksi Sekarang**.\n"
         "3. Periksa label prediksi, probabilitas pindah kerja, dan rekomendasi tindak lanjut."
     )
+    if dropped_cols:
+        with st.expander(f"Fitur yang Tidak Digunakan ({len(dropped_cols)})"):
+            st.caption("Fitur ini tidak masuk dalam model terpilih:")
+            st.write(", ".join(f"`{c}`" for c in dropped_cols))
     if lib_versions:
         with st.expander("Versi Environment Model"):
             for k, v in lib_versions.items():
                 st.text(f"{k}: {v}")
+
+
+# ==============================================================================
+# HELPER WIDGET DINAMIS (HANYA MERENDER FITUR AKTIF DI METADATA)
+# ==============================================================================
+def get_default_idx(col: str) -> int:
+    opts = cat_opts[col]
+    default_val = cat_defaults.get(col)
+    return opts.index(default_val) if default_val in opts else 0
+
+
+def render_selectbox(col: str, label: str, help_text: str | None = None, format_label: bool = True):
+    kwargs = {
+        "options": cat_opts[col],
+        "index": get_default_idx(col),
+        "key": f"inp_{col}",
+    }
+    if help_text:
+        kwargs["help"] = help_text
+    if format_label:
+        kwargs["format_func"] = lambda x, c=col: format_category_label(c, x)
+    return st.selectbox(label, **kwargs)
+
+
+def render_feature_widget(col: str):
+    """Merender widget sesuai nama kolom dengan rentang aman berdasarkan metadata."""
+    # --- Kategorikal / Ordinal ---
+    if col in cat_opts:
+        cat_configs = {
+            "jenis_kelamin": ("Jenis Kelamin", None, True),
+            "pendidikan": ("Jenjang Pendidikan", None, True),
+            "status_kuliah": ("Status Perkuliahan", None, True),
+            "jurusan": ("Bidang Jurusan", None, True),
+            "kode_kota": ("Kode Kota Peserta", None, True),
+            "kegiatan_ekstrakurikuler": ("Kegiatan Ekstrakurikuler", None, True),
+            "sertifikasi_it": ("Sertifikasi IT", None, True),
+            "pengalaman_relevan": ("Pengalaman Relevan", None, True),
+            "jeda_pindah_kerja_thn": ("Jeda Pindah Kerja Terakhir (tahun)", None, True),
+            "departemen_asal": ("Departemen Asal", None, True),
+            "provinsi_asal": ("Provinsi Asal", None, True),
+            "tipe_perusahaan": ("Tipe Perusahaan Saat Ini", None, True),
+            "ukuran_perusahaan": ("Ukuran Perusahaan (Jumlah Karyawan)", None, False),
+            "akses_lamaran_linkedin": (
+                "Frekuensi Akses Lamaran LinkedIn",
+                "Faktor paling berpengaruh menurut analisis Feature Importance.",
+                True,
+            ),
+            "sumber_info": ("Sumber Informasi Program", None, True),
+        }
+        label, help_text, fmt = cat_configs.get(col, (col.replace("_", " ").title(), None, True))
+        return render_selectbox(col, label, help_text=help_text, format_label=fmt)
+
+    # --- Numerik ---
+    s = num_stats[col]
+    stat_min = float(s["min"])
+    stat_max = float(s["max"])
+    stat_med = float(s["median"])
+
+    if col == "indeks_pembangunan_kota":
+        mn = float(round(stat_min, 3))
+        mx = max(1.0, float(round(stat_max, 3)), mn + 0.001)
+        val = clamp(float(round(stat_med, 3)), mn, mx)
+        return float(
+            st.slider(
+                "Indeks Pembangunan Kota (0–1)",
+                min_value=mn,
+                max_value=mx,
+                value=val,
+                step=0.001,
+                help="Indeks pembangunan kota tempat tinggal peserta (skala 0–1).",
+                key=f"inp_{col}",
+            )
+        )
+
+    if col == "jarak_rumah_ke_kantor_km":
+        mn = stat_min
+        mx = max(stat_max, mn + 1.0)
+        val = clamp(stat_med, mn, mx)
+        return float(
+            st.slider(
+                "Jarak Rumah ke Kantor (km)",
+                min_value=mn,
+                max_value=mx,
+                value=val,
+                step=1.0,
+                key=f"inp_{col}",
+            )
+        )
+
+    if col == "lama_pengalaman_thn":
+        mn, mx = int(min(0, stat_min)), int(max(21, stat_max))
+        val = clamp(int(round(stat_med)), mn, mx)
+        return float(
+            st.slider(
+                "Lama Pengalaman Kerja (tahun)",
+                min_value=mn,
+                max_value=mx,
+                value=val,
+                step=1,
+                help="0 mewakili '<1 tahun', 21 mewakili '>20 tahun'.",
+                key=f"inp_{col}",
+            )
+        )
+
+    if col == "skor_kepuasan_kerja":
+        mn, mx = min(0.0, stat_min), max(100.0, stat_max)
+        val = clamp(float(round(stat_med, 1)), mn, mx)
+        return float(
+            st.slider(
+                "Skor Kepuasan Kerja",
+                min_value=mn,
+                max_value=mx,
+                value=val,
+                step=0.5,
+                help="Rentang data historis: 30.0 – 90.0.",
+                key=f"inp_{col}",
+            )
+        )
+
+    if col == "persentase_kenaikan_gaji":
+        mn, mx = min(0.0, stat_min), max(30.0, stat_max)
+        val = clamp(float(round(stat_med, 2)), mn, mx)
+        return float(
+            st.slider(
+                "Persentase Kenaikan Gaji (%)",
+                min_value=mn,
+                max_value=mx,
+                value=val,
+                step=0.1,
+                help="Rentang data historis: 0.0% – 20.0%.",
+                key=f"inp_{col}",
+            )
+        )
+
+    if col == "estimasi_gaji_bulanan_juta":
+        mn = 0.1
+        mx = max(100.0, stat_max)
+        val = clamp(float(round(stat_med, 2)), mn, mx)
+        return float(
+            st.number_input(
+                "Estimasi Gaji Bulanan (Juta Rp)",
+                min_value=mn,
+                max_value=mx,
+                value=val,
+                step=0.5,
+                key=f"inp_{col}",
+            )
+        )
+
+    if col == "jam_pelatihan":
+        mn = stat_min
+        mx = max(stat_max, mn + 1.0)
+        val = clamp(float(round(stat_med, 0)), mn, mx)
+        return float(
+            st.number_input(
+                "Jumlah Jam Pelatihan",
+                min_value=mn,
+                max_value=mx,
+                value=val,
+                step=1.0,
+                key=f"inp_{col}",
+            )
+        )
+
+    if col == "jumlah_modul_selesai":
+        mn = int(stat_min)
+        mx = max(int(stat_max), mn + 1)
+        val = clamp(int(round(stat_med)), mn, mx)
+        return int(
+            st.slider(
+                "Jumlah Modul Selesai",
+                min_value=mn,
+                max_value=mx,
+                value=val,
+                step=1,
+                key=f"inp_{col}",
+            )
+        )
+
+    if col == "skor_tes_awal":
+        mn, mx = min(0.0, stat_min), max(100.0, stat_max)
+        val = clamp(float(round(stat_med, 1)), mn, mx)
+        return float(
+            st.slider(
+                "Skor Tes Awal (0–100)",
+                min_value=mn,
+                max_value=mx,
+                value=val,
+                step=0.1,
+                key=f"inp_{col}",
+            )
+        )
+
+    if col == "bulan_daftar":
+        default_bulan = clamp(int(round(stat_med)), 1, 12)
+        return int(
+            st.selectbox(
+                "Bulan Pendaftaran",
+                options=list(range(1, 13)),
+                index=default_bulan - 1,
+                format_func=lambda m: BULAN_LABELS[m - 1],
+                key=f"inp_{col}",
+            )
+        )
+
+    if col == "tahun_daftar":
+        year_min = min(2023, int(round(stat_min)))
+        year_max = max(2026, int(round(stat_max)))
+        year_opts = list(range(year_min, year_max + 1))
+        default_year = clamp(int(round(stat_med)), year_min, year_max)
+        return int(
+            st.selectbox(
+                "Tahun Pendaftaran",
+                options=year_opts,
+                index=year_opts.index(default_year),
+                key=f"inp_{col}",
+            )
+        )
+
+    # Fallback generik jika ada fitur numerik lain di metadata
+    label = col.replace("_", " ").title()
+    if s.get("is_int", False):
+        mn, mx = int(stat_min), max(int(stat_max), int(stat_min) + 1)
+        val = clamp(int(round(stat_med)), mn, mx)
+        return int(st.number_input(label, min_value=mn, max_value=mx, value=val, step=1, key=f"inp_{col}"))
+    mx = max(stat_max, stat_min + 1.0)
+    val = clamp(stat_med, stat_min, mx)
+    return float(st.number_input(label, min_value=stat_min, max_value=mx, value=val, key=f"inp_{col}"))
+
+
+# Pengelompokan bagian form (hanya kolom di metadata["all_columns"] yang ditampilkan)
+SECTION_DEFS = [
+    (
+        "Demografi & Pendidikan",
+        [
+            "jenis_kelamin",
+            "pendidikan",
+            "status_kuliah",
+            "jurusan",
+            "kode_kota",
+            "indeks_pembangunan_kota",
+            "kegiatan_ekstrakurikuler",
+            "sertifikasi_it",
+            "jarak_rumah_ke_kantor_km",
+        ],
+    ),
+    (
+        "Kondisi Pekerjaan Saat Ini & Pencarian Kerja",
+        [
+            "pengalaman_relevan",
+            "lama_pengalaman_thn",
+            "jeda_pindah_kerja_thn",
+            "departemen_asal",
+            "provinsi_asal",
+            "tipe_perusahaan",
+            "ukuran_perusahaan",
+            "akses_lamaran_linkedin",
+            "skor_kepuasan_kerja",
+            "persentase_kenaikan_gaji",
+            "estimasi_gaji_bulanan_juta",
+        ],
+    ),
+    (
+        "Aktivitas & Informasi Pendaftaran Pelatihan",
+        [
+            "jam_pelatihan",
+            "jumlah_modul_selesai",
+            "skor_tes_awal",
+            "sumber_info",
+            "bulan_daftar",
+            "tahun_daftar",
+        ],
+    ),
+]
 
 
 # ==============================================================================
@@ -176,243 +465,39 @@ tab_prediksi, tab_insight = st.tabs(
 with tab_prediksi:
     st.subheader("Formulir Profil Peserta Pelatihan")
     st.caption(
+        f"Menampilkan **{len(all_cols)} fitur terpilih** sesuai model aktif. "
         "Seluruh nilai default diisi menggunakan median (numerik) dan modus (kategorikal) "
-        "dari data bersih `UAS_DS_BENGKOD.csv` agar form langsung siap diuji."
+        "dari data latih bersih agar form langsung siap diuji."
     )
 
-    def get_default_idx(col: str) -> int:
-        opts = cat_opts[col]
-        default_val = cat_defaults.get(col)
-        return opts.index(default_val) if default_val in opts else 0
+    listed_cols = {c for _, cols in SECTION_DEFS for c in cols}
+    extra_cols = [c for c in all_cols if c not in listed_cols]
+
+    active_sections = []
+    for title, cols in SECTION_DEFS:
+        visible = [c for c in cols if c in active_cols]
+        if visible:
+            active_sections.append((title, visible))
+    if extra_cols:
+        active_sections.append(("Fitur Tambahan Lainnya", extra_cols))
+
+    input_payload = {}
 
     with st.form("form_prediksi_pindah_kerja"):
-        st.markdown("#### 1. Demografi & Pendidikan")
-        col1, col2, col3 = st.columns(3)
-
-        with col1:
-            jenis_kelamin = st.selectbox(
-                "Jenis Kelamin",
-                options=cat_opts["jenis_kelamin"],
-                index=get_default_idx("jenis_kelamin"),
-                format_func=lambda x: format_category_label("jenis_kelamin", x),
-            )
-            pendidikan = st.selectbox(
-                "Jenjang Pendidikan",
-                options=cat_opts["pendidikan"],
-                index=get_default_idx("pendidikan"),
-                format_func=lambda x: format_category_label("pendidikan", x),
-            )
-            status_kuliah = st.selectbox(
-                "Status Perkuliahan",
-                options=cat_opts["status_kuliah"],
-                index=get_default_idx("status_kuliah"),
-                format_func=lambda x: format_category_label("status_kuliah", x),
-            )
-
-        with col2:
-            jurusan = st.selectbox(
-                "Bidang Jurusan",
-                options=cat_opts["jurusan"],
-                index=get_default_idx("jurusan"),
-                format_func=lambda x: format_category_label("jurusan", x),
-            )
-            kode_kota = st.selectbox(
-                "Kode Kota Peserta",
-                options=cat_opts["kode_kota"],
-                index=get_default_idx("kode_kota"),
-                format_func=lambda x: format_category_label("kode_kota", x),
-            )
-            indeks_pembangunan_kota = st.slider(
-                "Indeks Pembangunan Kota (0–1)",
-                min_value=float(round(num_stats["indeks_pembangunan_kota"]["min"], 3)),
-                max_value=1.0,
-                value=float(round(num_stats["indeks_pembangunan_kota"]["median"], 3)),
-                step=0.001,
-                help="Indeks pembangunan kota tempat tinggal peserta (skala 0–1).",
-            )
-
-        with col3:
-            kegiatan_ekstrakurikuler = st.selectbox(
-                "Kegiatan Ekstrakurikuler",
-                options=cat_opts["kegiatan_ekstrakurikuler"],
-                index=get_default_idx("kegiatan_ekstrakurikuler"),
-                format_func=lambda x: format_category_label("kegiatan_ekstrakurikuler", x),
-            )
-            sertifikasi_it = st.selectbox(
-                "Sertifikasi IT",
-                options=cat_opts["sertifikasi_it"],
-                index=get_default_idx("sertifikasi_it"),
-                format_func=lambda x: format_category_label("sertifikasi_it", x),
-            )
-            jarak_rumah_ke_kantor_km = st.slider(
-                "Jarak Rumah ke Kantor (km)",
-                min_value=float(num_stats["jarak_rumah_ke_kantor_km"]["min"]),
-                max_value=float(num_stats["jarak_rumah_ke_kantor_km"]["max"]),
-                value=float(num_stats["jarak_rumah_ke_kantor_km"]["median"]),
-                step=1.0,
-            )
-
-        st.divider()
-        st.markdown("#### 2. Kondisi Pekerjaan Saat Ini & Pencarian Kerja")
-        col4, col5, col6 = st.columns(3)
-
-        with col4:
-            pengalaman_relevan = st.selectbox(
-                "Pengalaman Relevan",
-                options=cat_opts["pengalaman_relevan"],
-                index=get_default_idx("pengalaman_relevan"),
-                format_func=lambda x: format_category_label("pengalaman_relevan", x),
-            )
-            lama_pengalaman_thn = st.slider(
-                "Lama Pengalaman Kerja (tahun)",
-                min_value=0,
-                max_value=21,
-                value=int(round(num_stats["lama_pengalaman_thn"]["median"])),
-                step=1,
-                help="0 mewakili '<1 tahun', 21 mewakili '>20 tahun'.",
-            )
-            jeda_pindah_kerja_thn = st.selectbox(
-                "Jeda Pindah Kerja Terakhir (tahun)",
-                options=cat_opts["jeda_pindah_kerja_thn"],
-                index=get_default_idx("jeda_pindah_kerja_thn"),
-                format_func=lambda x: format_category_label("jeda_pindah_kerja_thn", x),
-            )
-            departemen_asal = st.selectbox(
-                "Departemen Asal",
-                options=cat_opts["departemen_asal"],
-                index=get_default_idx("departemen_asal"),
-                format_func=lambda x: format_category_label("departemen_asal", x),
-            )
-
-        with col5:
-            tipe_perusahaan = st.selectbox(
-                "Tipe Perusahaan Saat Ini",
-                options=cat_opts["tipe_perusahaan"],
-                index=get_default_idx("tipe_perusahaan"),
-                format_func=lambda x: format_category_label("tipe_perusahaan", x),
-            )
-            ukuran_perusahaan = st.selectbox(
-                "Ukuran Perusahaan (Jumlah Karyawan)",
-                options=cat_opts["ukuran_perusahaan"],
-                index=get_default_idx("ukuran_perusahaan"),
-            )
-            akses_lamaran_linkedin = st.selectbox(
-                "Frekuensi Akses Lamaran LinkedIn",
-                options=cat_opts["akses_lamaran_linkedin"],
-                index=get_default_idx("akses_lamaran_linkedin"),
-                format_func=lambda x: format_category_label("akses_lamaran_linkedin", x),
-                help="Faktor paling berpengaruh menurut analisis Feature Importance.",
-            )
-
-        with col6:
-            skor_kepuasan_kerja = st.slider(
-                "Skor Kepuasan Kerja",
-                min_value=0.0,
-                max_value=100.0,
-                value=float(round(num_stats["skor_kepuasan_kerja"]["median"], 1)),
-                step=0.5,
-                help="Rentang data historis: 30.0 – 90.0.",
-            )
-            persentase_kenaikan_gaji = st.slider(
-                "Persentase Kenaikan Gaji (%)",
-                min_value=0.0,
-                max_value=30.0,
-                value=float(round(num_stats["persentase_kenaikan_gaji"]["median"], 2)),
-                step=0.1,
-                help="Rentang data historis: 0.0% – 20.0%.",
-            )
-            estimasi_gaji_bulanan_juta = st.number_input(
-                "Estimasi Gaji Bulanan (Juta Rp)",
-                min_value=0.1,
-                max_value=100.0,
-                value=float(round(num_stats["estimasi_gaji_bulanan_juta"]["median"], 2)),
-                step=0.5,
-            )
-
-        st.divider()
-        st.markdown("#### 3. Aktivitas & Informasi Pendaftaran Pelatihan")
-        col7, col8, col9 = st.columns(3)
-
-        with col7:
-            jam_pelatihan = st.number_input(
-                "Jumlah Jam Pelatihan",
-                min_value=float(num_stats["jam_pelatihan"]["min"]),
-                max_value=float(num_stats["jam_pelatihan"]["max"]),
-                value=float(round(num_stats["jam_pelatihan"]["median"], 0)),
-                step=1.0,
-            )
-            jumlah_modul_selesai = st.slider(
-                "Jumlah Modul Selesai",
-                min_value=int(num_stats["jumlah_modul_selesai"]["min"]),
-                max_value=int(num_stats["jumlah_modul_selesai"]["max"]),
-                value=int(round(num_stats["jumlah_modul_selesai"]["median"])),
-                step=1,
-            )
-
-        with col8:
-            skor_tes_awal = st.slider(
-                "Skor Tes Awal (0–100)",
-                min_value=0.0,
-                max_value=100.0,
-                value=float(round(num_stats["skor_tes_awal"]["median"], 1)),
-                step=0.1,
-            )
-            sumber_info = st.selectbox(
-                "Sumber Informasi Program",
-                options=cat_opts["sumber_info"],
-                index=get_default_idx("sumber_info"),
-                format_func=lambda x: format_category_label("sumber_info", x),
-            )
-
-        with col9:
-            bulan_daftar = st.selectbox(
-                "Bulan Pendaftaran",
-                options=list(range(1, 13)),
-                index=int(num_stats["bulan_daftar"]["median"]) - 1,
-                format_func=lambda m: [
-                    "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-                    "Juli", "Agustus", "September", "Oktober", "November", "Desember",
-                ][m - 1],
-            )
-            tahun_daftar = st.selectbox(
-                "Tahun Pendaftaran",
-                options=[2023, 2024, 2025, 2026],
-                index=0,
-            )
+        for sec_idx, (sec_title, visible_cols) in enumerate(active_sections, start=1):
+            if sec_idx > 1:
+                st.divider()
+            st.markdown(f"#### {sec_idx}. {sec_title}")
+            ui_cols = st.columns(3)
+            for i, col_name in enumerate(visible_cols):
+                with ui_cols[i % 3]:
+                    input_payload[col_name] = render_feature_widget(col_name)
 
         submitted = st.form_submit_button(
             "Prediksi Sekarang", type="primary", use_container_width=True
         )
 
     if submitted:
-        input_payload = {
-            "kode_kota": kode_kota,
-            "indeks_pembangunan_kota": float(indeks_pembangunan_kota),
-            "jenis_kelamin": jenis_kelamin,
-            "pengalaman_relevan": pengalaman_relevan,
-            "status_kuliah": status_kuliah,
-            "pendidikan": pendidikan,
-            "jurusan": jurusan,
-            "lama_pengalaman_thn": float(lama_pengalaman_thn),
-            "ukuran_perusahaan": ukuran_perusahaan,
-            "tipe_perusahaan": tipe_perusahaan,
-            "jeda_pindah_kerja_thn": jeda_pindah_kerja_thn,
-            "jam_pelatihan": float(jam_pelatihan),
-            "sumber_info": sumber_info,
-            "skor_tes_awal": float(skor_tes_awal),
-            "jumlah_modul_selesai": int(jumlah_modul_selesai),
-            "skor_kepuasan_kerja": float(skor_kepuasan_kerja),
-            "persentase_kenaikan_gaji": float(persentase_kenaikan_gaji),
-            "jarak_rumah_ke_kantor_km": float(jarak_rumah_ke_kantor_km),
-            "kegiatan_ekstrakurikuler": kegiatan_ekstrakurikuler,
-            "akses_lamaran_linkedin": akses_lamaran_linkedin,
-            "estimasi_gaji_bulanan_juta": float(estimasi_gaji_bulanan_juta),
-            "sertifikasi_it": sertifikasi_it,
-            "departemen_asal": departemen_asal,
-            "bulan_daftar": int(bulan_daftar),
-            "tahun_daftar": int(tahun_daftar),
-        }
-
         # Susun urutan kolom persis seperti saat pelatihan
         input_df = pd.DataFrame([input_payload])[all_cols]
 
@@ -512,7 +597,7 @@ with tab_insight:
             )
 
         ax.set_title(
-            "Top 10 Kontribusi Fitur — Random Forest (Skenario 3 Tuned)",
+            f"Top 10 Kontribusi Fitur — {metadata.get('model_name', 'Random Forest')}",
             fontweight="bold",
             pad=12,
         )
@@ -533,6 +618,16 @@ with tab_insight:
         )
         st.dataframe(fi_display, use_container_width=True, hide_index=True)
 
+    top_orig_features = metadata.get("top_15_original_features", [])
+    if top_orig_features:
+        with st.expander(f"Daftar {len(top_orig_features)} Fitur Asli yang Digunakan Model"):
+            orig_df = pd.DataFrame(top_orig_features)
+            orig_df["Kontribusi (%)"] = (orig_df["importance"] * 100).round(2)
+            orig_df = orig_df.rename(
+                columns={"fitur": "Nama Kolom Asli", "importance": "Total Gini Importance"}
+            )
+            st.dataframe(orig_df, use_container_width=True, hide_index=True)
+
     st.divider()
     st.subheader("Panduan Membaca Hasil Prediksi untuk Tim Rekrutmen")
     g_col1, g_col2 = st.columns(2)
@@ -541,10 +636,10 @@ with tab_insight:
         st.markdown(
             """
             **Interpretasi Probabilitas Risiko:**
-            - **< 35% (Rendah — Bertahan):** Peserta cenderung stabil dan berniat melanjutkan komitmen.
-            - **35% – 50% (Waspada — Bertahan Marginal):** Dekat batas keputusan; pantau kepuasan belajar dan ekspektasi karier.
-            - **50% – 75% (Tinggi — Berpotensi Pindah Kerja):** Ada sinyal aktif mencari peluang baru (mis. intensitas akses LinkedIn tinggi atau kepuasan kerja rendah).
-            - **> 75% (Sangat Tinggi):** Prioritas diskusi retensi sebelum penempatan atau rekrutmen akhir.
+- **< 35% (Rendah — Bertahan):** Peserta cenderung stabil dan berniat melanjutkan komitmen.
+- **35% – 50% (Waspada — Bertahan Marginal):** Dekat batas keputusan; pantau kepuasan belajar dan ekspektasi karier.
+- **50% – 75% (Tinggi — Berpotensi Pindah Kerja):** Ada sinyal aktif mencari peluang baru (mis. intensitas akses LinkedIn tinggi atau kepuasan kerja rendah).
+- **> 75% (Sangat Tinggi):** Prioritas diskusi retensi sebelum penempatan atau rekrutmen akhir.
             """
         )
 
@@ -552,8 +647,8 @@ with tab_insight:
         st.markdown(
             """
             **Catatan Metodologis Penting:**
-            - Fitur `sudah_ajukan_resign` **sengaja tidak digunakan** karena termasuk *data leakage* (status resign muncul setelah peserta memutuskan pindah kerja, sehingga tidak valid untuk deteksi dini).
-            - Pipeline otomatis melakukan **imputasi**, **IQR capping**, **scaling** (`RobustScaler` / `StandardScaler`), serta **encoding** (`OrdinalEncoder` / `OneHotEncoder`) persis seperti pada data latih.
-            - Gunakan hasil prediksi sebagai **alat bantu keputusan (decision support)**, bukan satu-satunya dasar penolakan kandidat.
+- Fitur `sudah_ajukan_resign` **sengaja tidak digunakan** karena termasuk *data leakage* (status resign muncul setelah peserta memutuskan pindah kerja, sehingga tidak valid untuk deteksi dini).
+- Pipeline otomatis melakukan **imputasi**, **IQR capping**, **scaling** (`RobustScaler` / `StandardScaler`), serta **encoding** (`OrdinalEncoder` / `OneHotEncoder`) persis seperti pada data latih.
+- Gunakan hasil prediksi sebagai **alat bantu keputusan (decision support)**, bukan satu-satunya dasar penolakan kandidat.
             """
         )
